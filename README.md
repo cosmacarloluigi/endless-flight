@@ -1,6 +1,10 @@
 # Endless Flight
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 A tiny, relaxing arcade flight simulator that runs entirely in the browser — no missions, no objectives, just an endless procedurally generated world to fly over.
+
+![Screenshot](./assets/screenshot.png)
 
 Built with [Three.js](https://threejs.org/), a single self-contained HTML file, no build step, no dependencies to install.
 
