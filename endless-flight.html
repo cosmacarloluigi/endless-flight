@@ -139,7 +139,7 @@
     font-weight:700;
   }
 
-  #overlay{
+  #overlay, .menu-screen{
     position:fixed; inset:0;
     background:
       radial-gradient(ellipse at 50% 30%, rgba(255,182,46,0.07), transparent 60%),
@@ -148,7 +148,33 @@
     z-index:10;
     transition:opacity .6s ease, visibility .6s ease;
   }
-  #overlay.hidden{opacity:0; visibility:hidden; pointer-events:none;}
+  #overlay.hidden, .menu-screen.hidden{opacity:0; visibility:hidden; pointer-events:none;}
+  .menu-buttons{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:12px;
+    margin-top:34px;
+  }
+  .menu-btn{
+    font-family:'Space Mono',monospace;
+    font-size:14px;
+    letter-spacing:.04em;
+    background:var(--glass);
+    border:1px solid var(--line);
+    color:var(--ink);
+    border-radius:4px;
+    padding:12px 38px;
+    cursor:pointer;
+    min-width:220px;
+  }
+  .menu-btn:hover{ border-color:rgba(216,230,240,0.35); }
+  .menu-btn.primary{
+    background:var(--amber);
+    border-color:var(--amber);
+    color:#0b141f;
+    font-weight:700;
+  }
   .card{
     text-align:center;
     padding:0 28px;
@@ -241,8 +267,33 @@
       <span class="k">C</span><span class="d">Change view</span>
       <span class="k">M</span><span class="d">Music on / off</span>
       <span class="k">R</span><span class="d">Reset plane</span>
+      <span class="k">Esc</span><span class="d">Pause / menu</span>
     </div>
     <div class="start-hint">Press any key to <b>start</b> - no missions, just the flight.</div>
+  </div>
+</div>
+
+<div class="menu-screen hidden" id="pauseOverlay">
+  <div class="card">
+    <div class="eyebrow">Paused</div>
+    <h1>Endless<br>Flight</h1>
+    <div class="rule"></div>
+    <div class="menu-buttons">
+      <button class="menu-btn primary" id="btn-resume">Resume flight</button>
+      <button class="menu-btn" id="btn-exit">Exit game</button>
+    </div>
+  </div>
+</div>
+
+<div class="menu-screen hidden" id="endOverlay">
+  <div class="card">
+    <div class="eyebrow">Endless Flight</div>
+    <h1>Thanks for<br>flying</h1>
+    <div class="rule"></div>
+    <div class="start-hint">You can close this tab now, or take off again.</div>
+    <div class="menu-buttons">
+      <button class="menu-btn primary" id="btn-restart">New flight</button>
+    </div>
   </div>
 </div>
 
@@ -1023,10 +1074,38 @@
     if(k==='Control') return 'ControlLeft';
     return k;
   }
+  // ---------- pause / exit menu ----------
+  let paused = false;
+  let gameEnded = false;
+  const pauseOverlay = document.getElementById('pauseOverlay');
+  const endOverlay = document.getElementById('endOverlay');
+  function setPaused(on){
+    if(!started || gameEnded) return;
+    paused = on;
+    pauseOverlay.classList.toggle('hidden', !on);
+    if(on){ if(musicOn) bgm.pause(); }
+    else { if(musicOn) bgm.play().catch(()=>{}); }
+  }
+  function exitGame(){
+    gameEnded = true;
+    paused = false;
+    pauseOverlay.classList.add('hidden');
+    endOverlay.classList.remove('hidden');
+    bgm.pause();
+  }
+  document.getElementById('btn-resume').addEventListener('click', ()=> setPaused(false));
+  document.getElementById('btn-exit').addEventListener('click', exitGame);
+  document.getElementById('btn-restart').addEventListener('click', ()=> window.location.reload());
+
   window.addEventListener('keydown', (e)=>{
     const tag = (e.target && e.target.tagName) || '';
     if(tag==='INPUT' || tag==='BUTTON') return;
     const t = keyToken(e);
+    if(t==='Escape'){
+      if(started && !gameEnded) setPaused(!paused);
+      return;
+    }
+    if(gameEnded || paused) return;
     keys[t] = true;
     dismissStart();
     if(t==='KeyC'){ cameraMode = cameraMode==='chase' ? 'cockpit' : 'chase'; document.getElementById('val-cam').textContent = cameraMode==='chase' ? 'External' : 'Cockpit'; }
@@ -1141,29 +1220,32 @@
 
   const clock = new THREE.Clock();
   function animate(){
+    if(gameEnded) return;
     requestAnimationFrame(animate);
     const dt = Math.min(clock.getDelta(), 0.05);
-    realTime += dt;
-    updateWeather(dt, plane.position.x, plane.position.z, plane.position.y);
-    updateHaze();
-    updateDayNight(dt);
-    const groundH = updateFlight(dt);
-    updateChunks(plane.position.x, plane.position.z);
-    updateClouds(plane.position.x, plane.position.z);
-    updateCirrus(plane.position.x, plane.position.z);
-    updateShips(dt, plane.position.x, plane.position.z);
-    updateLightning(dt);
-    updateRain(dt, plane.position.x, plane.position.z, plane.position.y);
-    water.position.x = plane.position.x;
-    water.position.z = plane.position.z;
-    if(waterMat.userData.shader){
-      waterMat.userData.shader.uniforms.uTime.value = realTime;
-      waterMat.userData.shader.uniforms.uOffset.value.set(water.position.x, water.position.z);
+    if(!paused){
+      realTime += dt;
+      updateWeather(dt, plane.position.x, plane.position.z, plane.position.y);
+      updateHaze();
+      updateDayNight(dt);
+      const groundH = updateFlight(dt);
+      updateChunks(plane.position.x, plane.position.z);
+      updateClouds(plane.position.x, plane.position.z);
+      updateCirrus(plane.position.x, plane.position.z);
+      updateShips(dt, plane.position.x, plane.position.z);
+      updateLightning(dt);
+      updateRain(dt, plane.position.x, plane.position.z, plane.position.y);
+      water.position.x = plane.position.x;
+      water.position.z = plane.position.z;
+      if(waterMat.userData.shader){
+        waterMat.userData.shader.uniforms.uTime.value = realTime;
+        waterMat.userData.shader.uniforms.uOffset.value.set(water.position.x, water.position.z);
+      }
+      stars.position.x = plane.position.x;
+      stars.position.z = plane.position.z;
+      updateCamera(dt);
+      updateHUD(groundH);
     }
-    stars.position.x = plane.position.x;
-    stars.position.z = plane.position.z;
-    updateCamera(dt);
-    updateHUD(groundH);
     renderer.render(scene, camera);
   }
   animate();
