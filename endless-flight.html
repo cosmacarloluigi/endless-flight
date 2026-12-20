@@ -1,3 +1,4 @@
+<meta charset="UTF-8">
 <title>Endless Flight</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1166,7 +1167,7 @@
   const elHdg = document.getElementById('val-hdg');
   const elWind = document.getElementById('val-wind');
   const DIRS = ['N','NE','E','SE','S','SW','W','NW'];
-  const WIND_ARROWS = ['↑','↗','→','↘','↓','↙','←','↖'];
+  const WIND_ARROWS = DIRS;
   function updateHUD(groundH){
     elAlt.textContent = Math.max(0, Math.round(plane.position.y - Math.max(groundH, WATER_LEVEL)));
     elSpd.textContent = Math.round(state.speed*3.6);
