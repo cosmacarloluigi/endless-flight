@@ -694,10 +694,10 @@
     if(rng() > 0.38) return null;
 
     const group = new THREE.Group();
-    const treeCount = 10 + Math.floor(rng()*14);
+    const treeCount = 35 + Math.floor(rng()*35);
     const clusterX = (rng()-0.5)*CHUNK*0.55;
     const clusterZ = (rng()-0.5)*CHUNK*0.55;
-    const clusterR = 55 + rng()*70;
+    const clusterR = 35 + rng()*35;
     let placed = 0;
     for(let i=0; i<treeCount*3 && placed<treeCount; i++){
       const ang = rng()*Math.PI*2, rad = Math.sqrt(rng())*clusterR;
