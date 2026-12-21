@@ -371,12 +371,12 @@
     }
 
     const ridgeMask = smoothstep(0.1, 0.45, continent-0.4);
-    h += Math.pow(ridge,2) * ridgeMask * 150;
+    h += Math.pow(ridge,2) * ridgeMask * 1200;
 
     let biome = 'land';
 
     const lakeBandMask = smoothstep(4,14,h) * smoothstep(75,45,h);
-    const lakeStrength = smoothstep(0.70,0.80,lakeN) * lakeBandMask;
+    const lakeStrength = smoothstep(0.62,0.74,lakeN) * lakeBandMask;
     if(lakeStrength > 0.001){
       const regional = (continent-0.4)*260 - 5;
       h = h*(1-lakeStrength) + regional*lakeStrength;
@@ -396,7 +396,7 @@
     if(biome === 'land'){
       if(h < 0.6) biome = 'beach';
       else if(aridity > 0.6 && h < 55) biome = 'desert';
-      else if(h > 95) biome = 'snow';
+      else if(h > 1000) biome = 'snow';
       else if(h > 42) biome = 'rock';
       else biome = 'grass';
     }
@@ -428,9 +428,9 @@
     } else if(biome==='desert'){
       c = lerpColor(col.duneDark, col.duneLight, noise2D(x*0.012,z*0.012));
     } else if(biome==='snow'){
-      c = lerpColor(col.rock, col.snow, (h-95)/45);
+      c = lerpColor(col.rock, col.snow, (h-1000)/150);
     } else if(biome==='rock'){
-      c = lerpColor(col.grass2, col.rock, (h-42)/53);
+      c = lerpColor(col.grass2, col.rock, (h-42)/100);
     } else {
       c = lerpColor(col.grass, col.grass2, (h-0.6)/40);
     }
@@ -679,6 +679,51 @@
     return group;
   }
 
+  // ---------- forests ----------
+  const unitCone = new THREE.ConeGeometry(1,1,7);
+  const unitCyl = new THREE.CylinderGeometry(1,1,1,6);
+  const trunkMat = new THREE.MeshStandardMaterial({color:0x5a4330, roughness:0.9, fog:true});
+  const foliageMats = [0x2f5d34, 0x3a6b3f, 0x27502c, 0x4a7a3d].map(c=>
+    new THREE.MeshStandardMaterial({color:c, roughness:0.9, fog:true})
+  );
+  function buildForest(cx, cz){
+    const rng = mulberry32(hashChunk(cx,cz) ^ 0x9e3779b9);
+    const originX = cx*CHUNK, originZ = cz*CHUNK;
+    const centerSample = terrainSample(originX, originZ);
+    if(centerSample.biome!=='grass') return null;
+    if(rng() > 0.38) return null;
+
+    const group = new THREE.Group();
+    const treeCount = 10 + Math.floor(rng()*14);
+    const clusterX = (rng()-0.5)*CHUNK*0.55;
+    const clusterZ = (rng()-0.5)*CHUNK*0.55;
+    const clusterR = 55 + rng()*70;
+    let placed = 0;
+    for(let i=0; i<treeCount*3 && placed<treeCount; i++){
+      const ang = rng()*Math.PI*2, rad = Math.sqrt(rng())*clusterR;
+      const lx = clusterX + Math.cos(ang)*rad;
+      const lz = clusterZ + Math.sin(ang)*rad;
+      const s = terrainSample(originX+lx, originZ+lz);
+      if(s.biome!=='grass') continue;
+      const trunkH = 3 + rng()*2.5;
+      const trunkR = 0.35 + rng()*0.15;
+      const trunk = new THREE.Mesh(unitCyl, trunkMat);
+      trunk.scale.set(trunkR, trunkH, trunkR);
+      trunk.position.set(lx, s.height+trunkH/2, lz);
+      group.add(trunk);
+      const foliageH = 3.5 + rng()*3;
+      const foliageR = 1.6 + rng()*1.1;
+      const foliage = new THREE.Mesh(unitCone, foliageMats[Math.floor(rng()*foliageMats.length)]);
+      foliage.scale.set(foliageR, foliageH, foliageR);
+      foliage.position.set(lx, s.height+trunkH+foliageH*0.42, lz);
+      group.add(foliage);
+      placed++;
+    }
+    if(placed===0) return null;
+    group.position.set(originX,0,originZ);
+    return group;
+  }
+
   let lastChunkCx = null, lastChunkCz = null;
   function updateChunks(px,pz){
     const ccx = Math.round(px/CHUNK), ccz = Math.round(pz/CHUNK);
@@ -694,7 +739,9 @@
           scene.add(mesh);
           const cityGroup = buildCity(ccx+dx, ccz+dz);
           if(cityGroup) scene.add(cityGroup);
-          chunks.set(key,{mesh:mesh, city:cityGroup});
+          const forestGroup = buildForest(ccx+dx, ccz+dz);
+          if(forestGroup) scene.add(forestGroup);
+          chunks.set(key,{mesh:mesh, city:cityGroup, forest:forestGroup});
         }
       }
     }
@@ -703,6 +750,7 @@
         scene.remove(rec.mesh);
         rec.mesh.geometry.dispose();
         if(rec.city) scene.remove(rec.city);
+        if(rec.forest) scene.remove(rec.forest);
         chunks.delete(key);
       }
     }
@@ -843,11 +891,12 @@
 
   // ---------- ships ----------
   const SHIP_COUNT = 7, SHIP_RADIUS = 950;
-  const hullMat = new THREE.MeshStandardMaterial({color:0xaa3a2c, roughness:0.6, metalness:0.2, fog:true});
+  const hullColors = [0xaa3a2c, 0x2c4a6e, 0x3a3a3a, 0xc97a2b, 0x2f6b4f, 0xd8d4c8, 0x7a2f3a];
   const deckMat = new THREE.MeshStandardMaterial({color:0xe4e2d8, roughness:0.7, metalness:0.05, fog:true});
   const shipLightMat = new THREE.PointsMaterial({size:4, sizeAttenuation:true, transparent:true, opacity:0, depthWrite:false, vertexColors:true});
   function createShip(){
     const g = new THREE.Group();
+    const hullMat = new THREE.MeshStandardMaterial({color: hullColors[Math.floor(Math.random()*hullColors.length)], roughness:0.6, metalness:0.2, fog:true});
     const hull = new THREE.Mesh(new THREE.BoxGeometry(16,3.2,5.5), hullMat);
     hull.position.y = 1.2;
     g.add(hull);
@@ -895,6 +944,8 @@
   function updateShips(dt, px, pz){
     for(const g of ships){
       if(!g.visible){ placeShip(g, px, pz); continue; }
+      g.userData.heading += (noise2D(realTime*0.07+g.userData.bobSeed, 500)-0.5)*0.4*dt;
+      g.rotation.y = -g.userData.heading;
       g.position.x += Math.cos(g.userData.heading)*g.userData.speed*dt;
       g.position.z += Math.sin(g.userData.heading)*g.userData.speed*dt;
       g.position.y = WATER_LEVEL + 1.3 + Math.sin(realTime*1.1+g.userData.bobSeed)*0.3;
@@ -983,11 +1034,11 @@
 
   // ---------- plane ----------
   const planeLightMat = new THREE.PointsMaterial({size:0.55, sizeAttenuation:true, transparent:true, opacity:0, depthWrite:false, vertexColors:true, map:makeGlowTexture(), blending:THREE.AdditiveBlending});
-  function createPlane(withLights){
+  function createPlane(withLights, bodyColor, wingColor){
     if(withLights===undefined) withLights = true;
     const g = new THREE.Group();
-    const bodyMat = new THREE.MeshStandardMaterial({color:0xd8432f, roughness:0.5, metalness:0.2});
-    const wingMat = new THREE.MeshStandardMaterial({color:0xf0f0f0, roughness:0.6, metalness:0.1});
+    const bodyMat = new THREE.MeshStandardMaterial({color:(bodyColor!==undefined?bodyColor:0xd8432f), roughness:0.5, metalness:0.2});
+    const wingMat = new THREE.MeshStandardMaterial({color:(wingColor!==undefined?wingColor:0xf0f0f0), roughness:0.6, metalness:0.1});
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.65,4.2,10), bodyMat);
     body.rotation.x = Math.PI/2;
     g.add(body);
@@ -1045,6 +1096,8 @@
   // ---------- traffic planes ----------
   const TRAFFIC_COUNT = 5, TRAFFIC_RADIUS = 1400;
   const trafficPlanes = [];
+  const trafficBodyColors = [0xd8432f, 0x2c4a6e, 0x3a3a3a, 0xc97a2b, 0x2f6b4f, 0xffffff, 0x7a2f3a, 0xe0c030];
+  const trafficWingColors = [0xf0f0f0, 0xe8e8e8, 0x1c1c1c, 0xf0f0f0, 0xf0f0f0, 0xd8432f, 0xf0f0f0, 0xf0f0f0];
   function placeTraffic(g){
     const ang = Math.random()*Math.PI*2;
     const r = TRAFFIC_RADIUS*0.6 + Math.random()*TRAFFIC_RADIUS*0.4;
@@ -1058,7 +1111,8 @@
     g.rotation.y = -(heading + Math.PI/2);
   }
   for(let i=0;i<TRAFFIC_COUNT;i++){
-    const g = createPlane(false);
+    const ci = Math.floor(Math.random()*trafficBodyColors.length);
+    const g = createPlane(false, trafficBodyColors[ci], trafficWingColors[ci]);
     trafficPlanes.push(g);
     scene.add(g);
     placeTraffic(g);
